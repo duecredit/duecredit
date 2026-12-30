@@ -56,8 +56,11 @@ class TestActiveInjector:
         self._cleanup_modules()
 
     def _cleanup_modules(self) -> None:
-        if "duecredit.tests.mod" in sys.modules:
-            sys.modules.pop("duecredit.tests.mod")
+        for modname in list(sys.modules):
+            if modname == "duecredit.tests.mod" or modname.startswith(
+                "duecredit.tests.mod."
+            ):
+                sys.modules.pop(modname)
 
     def _test_simple_injection(self, func, import_stmt, func_call=None) -> None:
         assert "duecredit.tests.mod" not in sys.modules
@@ -86,6 +89,8 @@ class TestActiveInjector:
         _, _, obj = find_object(mod, func)
         assert obj.__duecredited__  # we wrapped
         assert obj.__duecredited__ is not obj  # and it is not pointing to the same func
+        assert not hasattr(obj.__duecredited__, "__duecredited__")  # not twice
+        assert len(obj._duecredit_citations) == 1
         assert obj.__doc__ == "custom docstring"  # we preserved docstring
 
         # TODO: test decoration features -- preserver __doc__ etc
@@ -142,6 +147,10 @@ class TestActiveInjector:
         _, _, obj = find_object(mod, func)
         assert obj.__duecredited__  # we wrapped
         assert obj.__duecredited__ is not obj  # and it is not pointing to the same func
+        assert not hasattr(
+            obj.__duecredited__, "__duecredited__"
+        )  # collated, not nested
+        assert len(obj._duecredit_citations) == 2
         assert obj.__doc__ == "custom docstring"  # we preserved docstring
 
         # TODO: test decoration features -- preserver __doc__ etc
