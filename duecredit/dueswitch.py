@@ -47,6 +47,16 @@ def _get_active_due() -> DueCreditCollector | InactiveDueCreditCollector:
     from .config import DUECREDIT_FILE
     from .io import load_due
 
+    policy = os.environ.get("DUECREDIT_OLD_RECORDS", "load").lower()
+    if policy == "overwrite":
+        return DueCreditCollector()
+    if policy != "load":
+        lgr.warning(
+            "Unknown DUECREDIT_OLD_RECORDS value %r; using 'load'. "
+            "Expected 'load' or 'overwrite'.",
+            policy,
+        )
+
     # TODO:  this needs to move to atexit handling, that we load previous
     # one and them merge with new ones.  Informative bits could be -- how
     # many new citations we got

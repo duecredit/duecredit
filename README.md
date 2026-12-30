@@ -149,7 +149,13 @@ in the current directory or to your `DUECREDIT_FILE` environment setting:
     [3] Sibson, R., 1973. SLINK: an optimally efficient algorithm for the single-link cluster method. The Computer Journal, 16(1), pp.30–34.
 
 
-Incremental runs of various software would keep enriching that file.
+By default, successive runs load and add to that file
+(`DUECREDIT_OLD_RECORDS=load`). To report only citations from the current
+analysis, set `DUECREDIT_OLD_RECORDS=overwrite` before starting it. This
+does not delete the previous file on startup: it is replaced when the
+new collection is written. Use a different `DUECREDIT_FILE` if you want
+to keep both runs' records.
+
 Then you can use `duecredit summary` command to show that information
 again (stored in `.duecredit.p` file) or export it as a BibTeX file
 ready for reuse, e.g.:
