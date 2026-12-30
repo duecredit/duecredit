@@ -348,6 +348,22 @@ class DueCreditCollector:
         # if checks passed -- we must have matched conditions
         return True
 
+    def _cite_decorated(
+        self,
+        conditions: dict[Any, Any],
+        cite_args: tuple[Any, ...],
+        cite_kwargs: dict[str, Any],
+        fargs: tuple[Any, ...],
+        fkwargs: dict[str, Any],
+    ) -> None:
+        try:
+            if not conditions or self._args_match_conditions(
+                conditions, *fargs, **fkwargs
+            ):
+                self.cite(*cite_args, **cite_kwargs)
+        except Exception as e:
+            lgr.warning(f"Failed to cite due to {e}")
+
     @never_fail
     @borrowdoc(Citation, "__init__", replace="PLUGDOCSTRING")
     def dcite(self, *args, **kwargs):
@@ -402,13 +418,14 @@ class DueCreditCollector:
         """
 
         def func_wrapper(func):
-            conditions = kwargs.pop("conditions", {})
-            path = kwargs.get("path")
+            cite_kwargs = kwargs.copy()
+            conditions = cite_kwargs.pop("conditions", {})
+            path = cite_kwargs.get("path")
             if not path:
                 # deduce path from the actual function which was decorated
                 # TODO: must include class name  but can't !!!???
                 modname = func.__module__
-                path = kwargs["path"] = f"{modname}:{func.__name__}"
+                path = cite_kwargs["path"] = f"{modname}:{func.__name__}"
             else:
                 # TODO: we indeed need to separate path logic outside
                 modname = path.split(":", 1)[0]
@@ -416,8 +433,8 @@ class DueCreditCollector:
             # if decorated function was invoked, it means that we need
             # to cite that even if it is a module. But do not override
             # value if user explicitly stated
-            if "cite_module" not in kwargs:
-                kwargs["cite_module"] = True
+            if "cite_module" not in cite_kwargs:
+                cite_kwargs["cite_module"] = True
 
             # TODO: might make use of inspect.getmro
             # see e.g.
@@ -425,20 +442,26 @@ class DueCreditCollector:
             lgr.debug(f"Decorating func {func.__name__} within module {modname}")
             # TODO: unittest for all the __version__ madness
 
+            entry = (self, conditions, args, cite_kwargs)
+            if getattr(func, "_duecredit_wrapper", None) is func:
+                orig_func = func.__duecredited__
+                citations = [*func._duecredit_citations, entry]
+            else:
+                orig_func = func
+                citations = [entry]
+
             # TODO: check if we better use wrapt module which provides superior "correctness"
             #       of decorating.  vcrpy uses wrapt, and that thing seems to wrap
             @wraps(func)
             def cite_wrapper(*fargs, **fkwargs):
-                try:
-                    if not conditions or self._args_match_conditions(
-                        conditions, *fargs, **fkwargs
-                    ):
-                        self.cite(*args, **kwargs)
-                except Exception as e:
-                    lgr.warning(f"Failed to cite due to {e}")
-                return func(*fargs, **fkwargs)
+                for collector, conds, cite_args, ckwargs in reversed(citations):
+                    collector._cite_decorated(conds, cite_args, ckwargs, fargs, fkwargs)
+                return orig_func(*fargs, **fkwargs)
 
-            cite_wrapper.__duecredited__ = func
+            cite_wrapper.__wrapped__ = orig_func
+            cite_wrapper.__duecredited__ = orig_func
+            cite_wrapper._duecredit_citations = citations
+            cite_wrapper._duecredit_wrapper = cite_wrapper
             return cite_wrapper
 
         return func_wrapper
